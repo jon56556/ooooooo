@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DICE.AI — Die Video Analyzer</title>
+<style>
+:root{color-scheme:dark;--bg:#090d16;--panel:#111a29;--panel2:#172338;--line:#293951;--text:#edf4ff;--muted:#9aabc3;--cyan:#63e3dc;--blue:#78aaff;--green:#83e6ad;--red:#ff9a9a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#14243b 0,#090d16 55%);color:var(--text);font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif}
+main{max-width:1100px;margin:auto;padding:28px 18px 50px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
+.brand{font-size:25px;font-weight:850;letter-spacing:.12em}.brand span{color:var(--cyan)}.tag{color:var(--muted);font-size:12px;border:1px solid var(--line);padding:6px 10px;border-radius:99px}
+h1{font-size:clamp(25px,5vw,40px);line-height:1.12;margin:0 0 10px}p{color:var(--muted);margin:0 0 18px}.layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(270px,.8fr);gap:18px}
+.panel{background:linear-gradient(145deg,rgba(22,34,53,.96),rgba(14,22,36,.96));border:1px solid var(--line);border-radius:18px;padding:17px;box-shadow:0 15px 40px #0003}
+.panel h2{font-size:15px;margin:0 0 13px;letter-spacing:.04em}.stage{background:#060a11;border:1px solid #26354a;border-radius:12px;overflow:hidden;min-height:220px;display:grid;place-items:center;position:relative}
+video{display:none;max-width:100%;max-height:460px}canvas{display:block;max-width:100%;max-height:460px;cursor:crosshair}
+.placeholder{padding:50px 20px;text-align:center;color:var(--muted)}.placeholder strong{display:block;color:var(--text);font-size:17px;margin-bottom:5px}
+.controls{display:flex;flex-wrap:wrap;gap:9px;margin-top:13px;align-items:center}
+button,.upload{border:1px solid #38506f;background:#1a2a42;color:var(--text);padding:10px 14px;border-radius:10px;font-weight:650;cursor:pointer}
+button.primary{background:linear-gradient(100deg,#176e78,#245f91);border-color:#3b9da8}button:disabled{opacity:.4;cursor:not-allowed}
+input[type=file]{display:none}input[type=range]{accent-color:var(--cyan);width:100%}
+.small{font-size:12px;color:var(--muted)}.field{margin-top:15px}.field label{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-bottom:6px}
+.result{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#0c1421;border:1px solid var(--line);border-radius:13px;padding:14px}.metric .num{font-size:35px;font-weight:850;line-height:1.1;color:var(--cyan)}.metric .lbl{font-size:12px;color:var(--muted);margin-top:5px}
+.status{margin-top:12px;padding:11px 12px;border-radius:10px;background:#0c1421;border:1px solid var(--line);font-size:13px;color:var(--muted)}
+.steps{display:grid;gap:12px}.step{display:flex;gap:11px}.n{flex:none;width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:#20364d;color:var(--cyan);font-weight:800;font-size:12px}.step b{display:block;font-size:13px}.step span{color:var(--muted);font-size:12px}
+.note{margin-top:18px;border-left:3px solid #d9a85a;padding:10px 13px;background:#211d16;color:#d9c7a6;border-radius:0 9px 9px 0;font-size:12px}
+footer{text-align:center;color:#70829b;font-size:11px;margin-top:22px}
+@media(max-width:760px){.layout{grid-template-columns:1fr}.top{align-items:flex-start}.tag{max-width:145px;text-align:center}}
+</style>
+</head>
+<body>
+<main>
+ <div class="top"><div class="brand">DICE<span>.</span>AI</div><div class="tag">LOCAL VIDEO ANALYSIS · FREE</div></div>
+ <h1>Read the face.<br><span style="color:var(--cyan)">Frame by frame.</span></h1>
+ <p>Load a clip, pause when the die is settled, and select the visible top face. Analysis runs on this device.</p>
+ <div class="layout">
+  <section class="panel">
+   <h2>01 / VIDEO INPUT</h2>
+   <div class="stage" id="stage">
+    <div class="placeholder" id="placeholder"><strong>Drop a video here or choose a file</strong>MP4, WebM, or MOV (browser support varies)</div>
+    <video id="video" controls playsinline></video>
+    <canvas id="frame" aria-label="Video frame; drag to select the top face"></canvas>
+   </div>
+   <div class="controls">
+    <label class="upload" for="file">Choose video</label><input id="file" type="file" accept="video/*">
+    <button id="showFrame" disabled>Capture current frame</button>
+    <button id="clear" disabled>Clear selection</button>
+   </div>
+   <div class="field"><label><span>Frame position</span><span id="timeLabel">—</span></label><input id="scrub" type="range" min="0" max="1000" value="0" disabled></div>
+   <div class="small">Tip: pause on a sharp frame after the die has stopped moving. Drag a rectangle around only the top face, excluding the cup and background.</div>
+   <div class="controls"><button class="primary" id="analyze" disabled>Analyze selected face</button><button id="sample" disabled>Check nearby frames</button></div>
+   <div class="status" id="status">Waiting for a video. Your video is processed locally and is not uploaded by this page.</div>
+  </section>
+  <aside class="panel">
+   <h2>02 / DETECTION RESULTS</h2>
+   <div class="result">
+    <div class="metric"><div class="num" id="face">—</div><div class="lbl">PIPS DETECTED</div></div>
+    <div class="metric"><div class="num" id="confidence">—</div><div class="lbl">DETECTION QUALITY</div></div>
+   </div>
+   <div class="status" id="detail">Select a region on a captured frame to begin.</div>
+   <div class="field"><label><span>Dark-spot sensitivity</span><span id="thresholdLabel">145</span></label><input id="threshold" type="range" min="40" max="230" value="145"></div>
+   <div class="field"><label><span>Minimum pip size</span><span id="sizeLabel">0.15%</span></label><input id="minSize" type="range" min="5" max="80" value="15"></div>
+   <div class="field">
+    <h2 style="margin-top:20px">HOW TO USE</h2>
+    <div class="steps">
+     <div class="step"><div class="n">1</div><div><b>Upload a clip</b><span>Choose a video from your device.</span></div></div>
+     <div class="step"><div class="n">2</div><div><b>Pause on a clear frame</b><span>Use the timeline to find the settled die.</span></div></div>
+     <div class="step"><div class="n">3</div><div><b>Select the top face</b><span>Drag a box around the face, not the whole die.</span></div></div>
+     <div class="step"><div class="n">4</div><div><b>Analyze</b><span>Adjust sensitivity if the pip count is off.</span></div></div>
+    </div>
+   </div>
+  </aside>
+ </div>
+ <div class="note"><b>Accuracy note:</b> This prototype counts visible dark pips in a selected face. It does not infer a hidden result under an opaque cup, and its quality score is a heuristic—not a proven accuracy percentage. Glare, motion blur, patterned dice, shadows, and angled faces can affect results.</div>
+ <footer>DICE.AI · Browser-only prototype · No account or paid API required</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const video=$('video'), canvas=$('frame'), ctx=canvas.getContext('2d',{willReadFrequently:true});
+let hasVideo=false, captured=false, rect=null, dragging=false, start=null, lastResult=null, objectUrl=null;
+function say(s){$('status').textContent=s}
+function setButtons(){const ready=hasVideo&&captured;$('showFrame').disabled=!hasVideo;$('scrub').disabled=!hasVideo;$('clear').disabled=!rect;$('analyze').disabled=!ready||!rect;$('sample').disabled=!ready||!rect}
+function drawFrame(){
+ if(!hasVideo||!video.videoWidth)return;
+ const maxW=900,maxH=460,scale=Math.min(maxW/video.videoWidth,maxH/video.videoHeight,1);
+ canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);
+ ctx.drawImage(video,0,0,canvas.width,canvas.height);
+ if(rect){ctx.save();ctx.strokeStyle='#63e3dc';ctx.lineWidth=2;ctx.setLineDash([7,4]);ctx.strokeRect(rect.x,rect.y,rect.w,rect.h);ctx.fillStyle='#63e3dc22';ctx.fillRect(rect.x,rect.y,rect.w,rect.h);ctx.restore()}
+ canvas.style.display='block';$('placeholder').style.display='none';
+}
+function capture(){if(!hasVideo)return;captured=true;rect=null;drawFrame();setButtons();say('Frame captured. Drag a box around the die’s visible top face.');$('face').textContent='—';$('confidence').textContent='—';$('detail').textContent='Waiting for a selected face.'}
+$('file').addEventListener('change',e=>{
+ const f=e.target.files[0];if(!f)return;
+ if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=URL.createObjectURL(f);
+ video.src=objectUrl;video.style.display='block';canvas.style.display='none';$('placeholder').style.display='none';
+ video.onloadedmetadata=()=>{hasVideo=true;captured=false;rect=null;$('scrub').value=0;$('timeLabel').textContent='0.00s / '+video.duration.toFixed(2)+'s';setButtons();say('Video loaded. Play or scrub to a clear frame, pause, then capture it.');};
+});
+$('showFrame').onclick=capture;
+$('scrub').addEventListener('input',()=>{if(!hasVideo)return;video.currentTime=video.duration*Number($('scrub').value)/1000});
+video.addEventListener('timeupdate',()=>{if(!hasVideo)return;$('scrub').value=Math.round(video.currentTime/video.duration*1000);$('timeLabel').textContent=video.currentTime.toFixed(2)+'s / '+video.duration.toFixed(2)+'s'});
+video.addEventListener('seeked',()=>{if(captured)capture()});
+$('clear').onclick=()=>{rect=null;drawFrame();setButtons();say('Selection cleared. Drag around the top face.');};
+function point(e){const b=canvas.getBoundingClientRect();return{x:(e.clientX-b.left)*canvas.width/b.width,y:(e.clientY-b.top)*canvas.height/b.height}}
+canvas.addEventListener('pointerdown',e=>{if(!captured)return;const p=point(e);start=p;dragging=true;rect={x:p.x,y:p.y,w:0,h:0};canvas.setPointerCapture(e.pointerId);drawFrame()});
+canvas.addEventListener('pointermove',e=>{if(!dragging)return;const p=point(e);rect={x:Math.min(start.x,p.x),y:Math.min(start.y,p.y),w:Math.abs(p.x-start.x),h:Math.abs(p.y-start.y)};drawFrame()});
+canvas.addEventListener('pointerup',()=>{if(!dragging)return;dragging=false;if(rect.w<12||rect.h<12)rect=null;drawFrame();setButtons();if(rect)say('Face selected. Press Analyze selected face.');});
+$('threshold').oninput=e=>$('thresholdLabel').textContent=e.target.value;
+$('minSize').oninput=e=>$('sizeLabel').textContent=(e.target.value/100).toFixed(2)+'%';
+function analyzePixels(imageData){
+ const {data,width:w,height:h}=imageData, n=w*h, gray=new Uint8Array(n), mask=new Uint8Array(n), visited=new Uint8Array(n);
+ let sum=0;
+ for(let i=0,j=0;i<data.length;i+=4,j++){const g=.299*data[i]+.587*data[i+1]+.114*data[i+2];gray[j]=g;sum+=g}
+ const mean=sum/n, threshold=Number($('threshold').value);
+ // A pip should be darker than both the selected-face average and the chosen threshold.
+ const cut=Math.min(threshold,mean-12);
+ for(let i=0;i<n;i++)mask[i]=gray[i]<cut?1:0;
+ const minArea=Math.max(3,Math.floor(n*Number($('minSize').value)/10000));
+ const maxArea=Math.max(minArea+1,Math.floor(n*.12));
+ const comps=[], queue=new Int32Array(n);
+ for(let i=0;i<n;i++){
+  if(!mask[i]||visited[i])continue;
+  let head=0,tail=0;queue[tail++]=i;visited[i]=1;let area=0,minX=w,maxX=0,minY=h,maxY=0,sx=0,sy=0;
+  while(head<tail){const q=queue[head++],x=q%w,y=(q/w)|0;area++;sx+=x;sy+=y;minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+   const ns=[x>0?q-1:-1,x<w-1?q+1:-1,y>0?q-w:-1,y<h-1?q+w:-1];
+   for(const z of ns)if(z>=0&&mask[z]&&!visited[z]){visited[z]=1;queue[tail++]=z}
+  }
+  const bw=maxX-minX+1,bh=maxY-minY+1,ratio=Math.min(bw,bh)/Math.max(bw,bh),fill=area/(bw*bh);
+  if(area>=minArea&&area<=maxArea&&ratio>.48&&fill>.25)comps.push({area,x:sx/area,y:sy/area,bw,bh,ratio,fill});
+ }
+ // Remove tiny specks and components far from the typical pip size.
+ if(comps.length>1){const med=[...comps].sort((a,b)=>a.area-b.area)[Math.floor(comps.length/2)].area;const filtered=comps.filter(c=>c.area>=med*.28&&c.area<=med*3.2);if(filtered.length)comps.splice(0,comps.length,...filtered)}
+ return {count:comps.length,comps,mean,threshold:cut,minArea,n};
+}
+function runAnalysis(){
+ if(!rect||!captured)return;
+ const x=Math.max(0,Math.floor(rect.x)),y=Math.max(0,Math.floor(rect.y)),w=Math.min(canvas.width-x,Math.floor(rect.w)),h=Math.min(canvas.height-y,Math.floor(rect.h));
+ if(w<8||h<8){say('Select a larger face region.');return}
+ const pixels=ctx.getImageData(x,y,w,h),r=analyzePixels(pixels),count=r.count;
+ const valid=count>=1&&count<=6;
+ const sizeScore=Math.min(1,r.comps.length?Math.min(...r.comps.map(c=>c.ratio))/.85:0);
+ const countScore=valid?1:0.25;
+ const contrastScore=Math.max(0,Math.min(1,(r.mean-r.threshold)/55));
+ const quality=Math.round(100*(.5*sizeScore+.3*countScore+.2*contrastScore));
+ $('face').textContent=valid?String(count):'—';$('confidence').textContent=quality+'%';
+ $('detail').textContent=valid?`Detected ${count} dark circular spot(s). ${r.comps.length} candidate pip components passed the filters. This is a visual detection-quality estimate, not statistical confidence.`:`Found ${count} candidate dark spots. A standard die face has 1–6 pips; try tightening the crop or adjusting sensitivity.`;
+ // Draw detected component centers on the selected frame.
+ drawFrame();ctx.save();ctx.strokeStyle='#83e6ad';ctx.fillStyle='#83e6ad';ctx.lineWidth=2;
+ for(const c of r.comps){ctx.beginPath();ctx.arc(x+c.x,y+c.y,Math.max(5,Math.min(c.bw,c.bh)/2+3),0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(x+c.x,y+c.y,2,0,Math.PI*2);ctx.fill()}
+ ctx.restore();lastResult=count;say(valid?`Analysis complete: ${count} pip(s) detected. Check the green circles against the actual pips.`:`Analysis complete: ${count} candidate spot(s). Result may need adjustment.`);
+}
+$('analyze').onclick=runAnalysis;
+$('sample').onclick=()=>{say('For a reliable cross-check, inspect several sharp frames after the die has stopped. This prototype analyzes the selected frame only; move the timeline, capture each frame, and compare the counts.');};
+$('stage').addEventListener('dragover',e=>e.preventDefault());
+$('stage').addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f&&f.type.startsWith('video/')){$('file').files=e.dataTransfer.files;$('file').dispatchEvent(new Event('change'))}});
+</script>
+</body>
+</html>
